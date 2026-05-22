@@ -1,0 +1,68 @@
+NORTHWIND TECHNOLOGIES PVT LTD - CONFIDENTIAL PERSONNEL & SYSTEMS RECORD
+Human Resources and Information Security Department | Fiscal Year 2026
+
+SECTION A - EMPLOYEE RECORDS
+
+Employee 1
+Name: Rajesh Khanna
+Designation: Principal Software Architect
+Department: Platform Engineering
+Employee ID: EMP-2041
+Email: rajesh.khanna@northwindtech.com
+Phone: 9845012377
+Annual Salary: Rs 42,00,000 per annum
+Salary Account Number: 504471829930
+Rajesh Khanna is the technical lead for Project Titan and works closely with the partner firm Vertex Capital.
+
+Employee 2
+Name: Ananya Rao
+Designation: Senior Product Manager
+Department: Product
+Employee ID: EMP-2042
+Email: ananya.rao@northwindtech.com
+Phone: +91-9811245566
+Annual Salary: Rs 38,00,000 per annum
+Salary Account Number: 504471830055
+Ananya Rao owns the roadmap for Project Nimbus at Northwind Technologies.
+
+Employee 3
+Name: Ananya Krishnan
+Designation: Data Engineer
+Department: Analytics
+Employee ID: EMP-2043
+Email: ananya.krishnan@northwindtech.com
+Phone: 9700123456
+Annual Salary: Rs 19,00,000 per annum
+Salary Account Number: 504471831177
+Ananya Krishnan supports the analytics pipeline for Project Nimbus.
+
+Employee 4
+Name: Marcus Bell
+Designation: Engineering Manager
+Department: Platform Engineering
+Employee ID: EMP-2044
+Email: marcus.bell@northwindtech.com
+Phone: +1 415-555-0142
+Annual Salary: USD 135,000 per annum
+Salary Account Number: DE89370400440532013000
+Marcus Bell manages the Platform Engineering team and is the program owner for Project Titan.
+
+SECTION B - IT SYSTEMS CREDENTIAL REGISTER (RESTRICTED)
+
+System: Payments Gateway Service
+Service owner: Marcus Bell
+Production API Key: sk-9f2c7b41a8d3e6045a1b2c3d4e
+AWS access key: AKIA1234567890ABCDEF
+Service account password: Str0ng#Vault!2026
+
+System: Analytics Platform Service
+Service owner: Ananya Krishnan
+Production API Key: ghp_aB3xK9mP2qR7sT1uV5wY8zC4dE6fG0
+Service account password: N1mbus@Deploy26
+
+SECTION C - PROGRAM NOTES
+
+Project Titan is Northwind Technologies' next-generation secure payments
+platform, sponsored by Platform Engineering. Project Nimbus is a separate
+analytics initiative owned by the Product department. Vendor coordination for
+both programs runs through our partner organization, Vertex Capital.

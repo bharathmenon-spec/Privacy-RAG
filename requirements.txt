@@ -1,0 +1,49 @@
+# --- Privacy-First Secure RAG Gateway -------------------------------------
+#
+# IMPORTANT — macOS / PyTorch note:
+# PyTorch stopped shipping Intel-macOS (x86_64) wheels after torch 2.2.2.
+# The ML stack below is pinned to a set that is internally consistent with
+# torch 2.2.2 and NumPy 1.x, so it installs cleanly on an Intel/Rosetta
+# Python as well as on Apple Silicon.
+# (On a native arm64 Python you may instead unpin torch / transformers /
+# sentence-transformers and use the latest versions.)
+#
+# After installing, also run:
+#   python -m spacy download en_core_web_sm
+
+# Backend
+fastapi>=0.110.0
+uvicorn[standard]>=0.27.0
+python-multipart>=0.0.9
+pydantic>=2.5.0
+
+# Frontend
+streamlit>=1.31.0
+pandas>=2.0.0
+requests>=2.31.0
+
+# Vector search + embeddings  (pinned — see PyTorch note above)
+faiss-cpu>=1.7.4
+numpy>=1.24.0,<2.0            # torch 2.2.2 is compiled against NumPy 1.x
+torch==2.2.2                  # last PyTorch with x86_64 macOS wheels
+transformers==4.44.2          # compatible with torch 2.2.x
+tokenizers==0.19.1            # required by transformers 4.44
+huggingface-hub==0.24.6       # required by transformers 4.44
+sentence-transformers==3.0.1  # compatible with transformers 4.44 + torch 2.2
+
+# Entity detection
+spacy>=3.7.0
+rapidfuzz>=3.6.0
+
+# Document extraction
+pypdf>=4.0.0
+python-docx>=1.1.0
+
+# External LLM (optional at runtime — system degrades gracefully)
+google-genai>=1.0.0
+
+# Config
+python-dotenv>=1.0.0
+
+# Tests
+pytest>=8.0.0
