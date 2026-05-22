@@ -31,6 +31,10 @@ tokenizers==0.19.1            # required by transformers 4.44
 huggingface-hub==0.24.6       # required by transformers 4.44
 sentence-transformers==3.0.1  # compatible with transformers 4.44 + torch 2.2
 
+# Authentication (JWT sessions + bcrypt password hashing)
+PyJWT>=2.8.0
+bcrypt>=4.0.0
+
 # Entity detection
 spacy>=3.7.0
 rapidfuzz>=3.6.0

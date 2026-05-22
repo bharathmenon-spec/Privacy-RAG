@@ -81,3 +81,60 @@ def policy_table() -> list[dict]:
             "L3": can_reveal("L3", lvl),
         })
     return rows
+
+
+# =========================================================================
+# Folder-level RBAC  (the second authorization layer, added on top of the
+# per-token clearance model above — the original model is UNCHANGED).
+#
+# A clearance level IS a role string (L0-L3); the two words are synonyms.
+# Folder access is a dual-layer check:
+#
+#     ALLOW IF  clearance_rank >= folder.minimum_clearance_rank
+#         AND   user.department in folder.allowed_departments
+#     EXCEPT    L3 (Super Admin) bypasses every restriction.
+#
+# An EMPTY allowed_departments list means "every department" — this is how
+# the `Public` folder stays reachable by all users (including L0 guests).
+# =========================================================================
+
+# Clearance ranks are the same ordered scale as role ranks.
+CLEARANCE_RANK = ROLE_RANK
+SUPER_ADMIN = "L3"
+
+
+def clearance_rank(clearance: str) -> int:
+    """Numeric rank of a clearance level (unknown => 0)."""
+    return ROLE_RANK.get(clearance, 0)
+
+
+def is_super_admin(clearance: str) -> bool:
+    """L3 is a global superuser that bypasses every restriction."""
+    return clearance == SUPER_ADMIN
+
+
+def department_allowed(department: str | None,
+                       allowed_departments: list[str]) -> bool:
+    """True if `department` may access a resource scoped to those departments.
+
+    An empty `allowed_departments` list is treated as "all departments"
+    (used by the Public namespace).
+    """
+    if not allowed_departments:          # empty list => public / all depts
+        return True
+    return department in allowed_departments
+
+
+def can_access_folder(clearance: str, department: str | None,
+                      minimum_clearance: str,
+                      allowed_departments: list[str]) -> bool:
+    """Dual-layer folder authorization decision.
+
+    L3 bypasses everything; otherwise BOTH the clearance check AND the
+    department check must pass.
+    """
+    if is_super_admin(clearance):
+        return True
+    if clearance_rank(clearance) < clearance_rank(minimum_clearance):
+        return False
+    return department_allowed(department, allowed_departments)

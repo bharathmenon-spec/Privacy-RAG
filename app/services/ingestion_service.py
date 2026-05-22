@@ -11,12 +11,18 @@ End-to-end flow (Feature 1):
       -> chunk sanitized text           (sentence-aware + overlap)
       -> embed chunks                   (all-MiniLM-L6-v2)
       -> store vectors in FAISS         (TOKENIZED text only)
-      -> store metadata in SQLite
+      -> store metadata in SQLite       (incl. folder / department / tags)
 
 Hard invariant: a raw sensitive value is written to exactly ONE place —
 the `tokens` vault. FAISS and the `chunks` table only see tokens.
+
+Hierarchical knowledge base (added): every document belongs to a folder.
+Documents inherit their folder's department by default and, when no folder
+is given, land in `Public` so the original pipeline keeps working.
 """
 from __future__ import annotations
+
+from typing import Optional
 
 from app.retrieval.chunking import chunk_text
 from app.retrieval.embeddings import embed
@@ -48,10 +54,46 @@ def _chunk_level(text: str, db) -> str:
     return _max_level(levels)
 
 
-def ingest_document(filename: str, content: bytes) -> dict:
-    """Ingest one uploaded document and return a full ingestion report."""
+def _resolve_folder(db, folder_id: Optional[int]) -> dict:
+    """Resolve the target folder, defaulting to `Public` (Feature 12)."""
+    if folder_id is not None:
+        folder = db.get_folder(folder_id)
+        if folder is None:
+            raise ValueError(f"Folder id {folder_id} does not exist.")
+        return folder
+    folder = db.get_folder_by_path("/Public")
+    if folder is None:
+        raise ValueError("Default 'Public' folder is missing.")
+    return folder
+
+
+def _resolve_department(explicit: Optional[str], folder: dict) -> str:
+    """Department for the document: explicit value, else inherited from folder."""
+    if explicit:
+        return explicit.strip()
+    depts = folder.get("allowed_departments") or []
+    return depts[0] if depts else ""
+
+
+def ingest_document(filename: str, content: bytes,
+                    folder_id: Optional[int] = None,
+                    department: Optional[str] = None,
+                    security_level: Optional[str] = None,
+                    tags: Optional[list[str]] = None,
+                    owner_user_id: Optional[int] = None) -> dict:
+    """Ingest one uploaded document and return a full ingestion report.
+
+    All metadata arguments are optional — calling `ingest_document(filename,
+    content)` behaves exactly as before, placing the document in `Public`.
+    """
     db = get_db()
     vector_store = get_vector_store()
+
+    # 0. resolve the destination folder + inherited metadata -----------------
+    folder = _resolve_folder(db, folder_id)
+    folder_id = folder["id"]
+    department = _resolve_department(department, folder)
+    tags = [t.strip() for t in (tags or []) if t and t.strip()]
 
     # 1-2. extract + normalize ------------------------------------------------
     raw_text = extract_text(filename, content)
@@ -70,7 +112,9 @@ def ingest_document(filename: str, content: bytes) -> dict:
     for span in spans:
         record = get_or_create_token(
             db, span["type"], span["text"],
-            context_meta={"first_seen_in": filename},
+            context_meta={"first_seen_in": filename,
+                          "folder": folder["path"],
+                          "department": department},
         )
         replacements.append((span["start"], span["end"], record["token"]))
         agg = by_token.setdefault(record["token"], {
@@ -90,7 +134,13 @@ def ingest_document(filename: str, content: bytes) -> dict:
     for start, end, token in sorted(replacements, key=lambda r: -r[0]):
         sanitized = sanitized[:start] + token + sanitized[end:]
 
-    document_level = _max_level([e["security_level"] for e in by_token.values()])
+    # Document level = max of (token sensitivity, explicit level, folder min).
+    candidate_levels = [e["security_level"] for e in by_token.values()]
+    if security_level:
+        candidate_levels.append(security_level)
+    if folder["minimum_clearance"] in LEVEL_RANK:
+        candidate_levels.append(folder["minimum_clearance"])
+    document_level = _max_level(candidate_levels)
 
     # 7. chunk the sanitized text --------------------------------------------
     chunk_texts = chunk_text(sanitized)
@@ -101,8 +151,9 @@ def ingest_document(filename: str, content: bytes) -> dict:
     for ctext in chunk_texts:
         level = _chunk_level(ctext, db)
         token_count = len(ctext.split())
-        chunk_id = db.insert_chunk(document_id, filename, ctext,
-                                   level, token_count)
+        chunk_id = db.insert_chunk(document_id, filename, ctext, level,
+                                   token_count, folder_id=folder_id,
+                                   department=department)
         chunk_ids.append(chunk_id)
         chunk_records.append({
             "chunk_id": chunk_id, "security_level": level,
@@ -114,12 +165,18 @@ def ingest_document(filename: str, content: bytes) -> dict:
         vector_store.add(vectors, chunk_ids)
 
     # 9. persist document ----------------------------------------------------
-    db.insert_document(document_id, filename, document_level, text, sanitized)
+    db.insert_document(document_id, filename, document_level, text, sanitized,
+                       folder_id=folder_id, department=department,
+                       owner_user_id=owner_user_id, tags=tags)
 
     return {
         "document_id": document_id,
         "filename": filename,
         "security_level": document_level,
+        "folder_id": folder_id,
+        "folder_path": folder["path"],
+        "department": department,
+        "tags": tags,
         "original_text": text,
         "sanitized_text": sanitized,
         "entity_count": len(spans),

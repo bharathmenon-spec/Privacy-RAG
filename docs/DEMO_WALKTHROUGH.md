@@ -121,7 +121,7 @@ drops accordingly.
 
 ## 7. Multiple entities in one query
 
-Ask: *Compare Priya Sharma and Arjun Mehta salaries.*
+Ask: *Compare Priya Sharma and shreshth Maurya salaries.*
 
 Decomposition produces one sub-query per person; results are merged. As **L1**
 both salaries are restricted; as **L3** both are revealed.

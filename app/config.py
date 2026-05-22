@@ -26,6 +26,13 @@ FAISS_INDEX_PATH = str(STORAGE_DIR / "faiss.index")
 HMAC_SECRET_KEY = os.getenv("HMAC_SECRET_KEY", "hackeasy-dev-secret-change-in-prod")
 TOKEN_HEX_LENGTH = 6  # PERSON_a8f3d1  -> 6 hex chars by default
 
+# --- Authentication (JWT) -------------------------------------------------
+# Secret used to sign user session JWTs. Independent of HMAC_SECRET_KEY so
+# rotating login sessions never affects deterministic tokenization.
+JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "hackeasy-jwt-secret-change-in-prod")
+JWT_ALGORITHM = "HS256"
+JWT_EXPIRY_HOURS = int(os.getenv("JWT_EXPIRY_HOURS", "12"))
+
 # --- Embeddings / retrieval ----------------------------------------------
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "all-MiniLM-L6-v2")
 EMBEDDING_DIM = 384

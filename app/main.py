@@ -15,6 +15,7 @@ from app import config
 from app.api.routes import router
 from app.services import llm_client
 from app.storage.database import get_db
+from app.storage.seed import seed_users
 
 logging.basicConfig(
     level=logging.INFO,
@@ -25,11 +26,15 @@ logger = logging.getLogger("secure-rag-gateway")
 
 @asynccontextmanager
 async def lifespan(app: "FastAPI"):
-    get_db()  # initialize the SQLite schema
+    db = get_db()       # initialize/migrate the SQLite schema + seed folders
+    seed_users()        # seed example accounts on first run (idempotent)
+    stats = db.stats()
     logger.info("=" * 64)
     logger.info("Privacy-First Secure RAG Gateway — API ready")
     logger.info("LLM provider: %s (model: %s)",
                 llm_client.active_provider(), llm_client.active_model())
+    logger.info("Knowledge base: %s folders · %s users",
+                stats["folders"], stats["users"])
     logger.info("Docs: http://localhost:%s/docs", config.API_PORT)
     logger.info("=" * 64)
     yield

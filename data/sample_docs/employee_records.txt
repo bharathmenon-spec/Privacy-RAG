@@ -13,15 +13,15 @@ Bank Account Number: 814455220199
 Priya Sharma currently leads the backend workstream for Project Phoenix and reports into the Platform Engineering department.
 
 Employee 2
-Name: Arjun Mehta
+Name: shreshth Maurya
 Designation: Engineering Manager
 Department: Platform Engineering
 Employee ID: EMP-1025
-Email: arjun.mehta@acmecorp.com
+Email: shreshth.Maurya@acmecorp.com
 Phone: 9811122233
 Annual Salary: Rs 48,00,000 per annum
 Bank Account Number: 814455220255
-Arjun Mehta manages the Platform Engineering team at Acme Corp and is the program owner for Project Phoenix.
+shreshth Maurya manages the Platform Engineering team at Acme Corp and is the program owner for Project Phoenix.
 
 Employee 3
 Name: Sneha Iyer

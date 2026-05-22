@@ -27,7 +27,7 @@ def test_token_has_type_prefix_and_hex_suffix():
 
 def test_distinct_entities_get_distinct_tokens():
     assert compute_token("PERSON", "priya sharma") != \
-        compute_token("PERSON", "arjun mehta")
+        compute_token("PERSON", "shreshth Maurya")
     # same string but different entity type -> different token
     assert compute_token("PERSON", "secret") != \
         compute_token("PASSWORD", "secret")
