@@ -1,0 +1,27 @@
+Employee Record – Internal HR Database
+
+Employee ID: EMP10234
+Full Name: Rahul Sharma
+Email: rahul.sharma@companycorp.com
+Phone Number: +91-9876543210
+Department: Engineering
+Designation: Senior Software Engineer
+Manager: Priya Menon
+Salary : 1000
+Date of Joining: 14-March-2021
+Employment Type: Full-Time
+Office Location: Bangalore
+full name : sam 
+salary :10000
+
+Employee 1
+Name: Rajesh Khanna
+Designation: Principal Software Architect
+Department: Platform Engineering
+Employee ID: EMP-2041
+pan number : 12344555
+Email: rajesh.khanna@northwindtech.com
+Phone: 9845012377
+Annual Salary: Rs 42,00,000 per annum
+Salary Account Number: 504471829930
+Rajesh Khanna is the technical lead for Project Titan and works closely with the partner firm Vertex Capital.

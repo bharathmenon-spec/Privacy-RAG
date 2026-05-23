@@ -21,9 +21,10 @@ logger = logging.getLogger(__name__)
 # PROJECT_NAME sits above PERSON so "Project Nimbus" wins over a stray
 # spaCy "Nimbus" PERSON detection.
 _PRIORITY = {
-    "PASSWORD": 100, "API_KEY": 95, "ACCOUNT_NUMBER": 90, "SALARY": 85,
-    "EMAIL": 80, "PHONE": 75, "EMPLOYEE_ID": 70,
-    "PROJECT_NAME": 55, "PERSON": 50, "ORGANIZATION": 40,
+    "PASSWORD": 100, "API_KEY": 95, "ACCOUNT_NUMBER": 90, "CREDIT_CARD": 89,
+    "SALARY": 85, "SSN": 84, "EMAIL": 80, "PHONE": 75, "EMPLOYEE_ID": 70,
+    "MEDICAL_RECORD": 65, "ADDRESS": 60, "PROJECT_NAME": 55, 
+    "PERSON": 50, "ORGANIZATION": 40, "DATABASE_CRED": 88,
 }
 
 # --- Regex patterns -------------------------------------------------------
@@ -41,11 +42,17 @@ _REGEX_PATTERNS: list[tuple[str, re.Pattern, int]] = [
      re.compile(r"(?i)\bapi[_\- ]?key\s*[:=]\s*([A-Za-z0-9_\-]{10,})"), 1),
 
     ("PASSWORD",
-     re.compile(r"(?i)\b(?:password|passwd|pwd)\s*[:=]\s*(\S+)"), 1),
+     re.compile(r"(?i)\b(?:password|passwd|pwd|secret|credential)\s*[:=]\s*(\S+)"), 1),
 
     ("EMPLOYEE_ID", re.compile(r"\b(?:EMP|EID)[\-_]?\d{3,6}\b"), 0),
     ("EMPLOYEE_ID",
      re.compile(r"(?i)\bemployee\s*id\s*[:=#]?\s*([A-Z]{0,3}[\-_]?\d{3,6})"), 1),
+
+    # Database credentials (username:password, connection strings)
+    ("DATABASE_CRED",
+     re.compile(r"(?i)(?:mysql|postgres|mongodb|db):\/\/([A-Za-z0-9\-_]+):(\S+)@"), 0),
+    ("DATABASE_CRED",
+     re.compile(r"(?i)\b(?:db_user|db_password|database)\s*[:=]\s*(\S+)"), 1),
 
     # Account numbers — context-anchored to avoid catching phone numbers
     ("ACCOUNT_NUMBER",
@@ -53,9 +60,21 @@ _REGEX_PATTERNS: list[tuple[str, re.Pattern, int]] = [
                 r"[:#\-]?\s*(\d{8,18})\b"), 1),
     ("ACCOUNT_NUMBER", re.compile(r"\b[A-Z]{2}\d{2}[A-Z0-9]{11,28}\b"), 0),  # IBAN
 
+    # Credit card numbers (16 digits, with optional separators)
+    ("CREDIT_CARD",
+     re.compile(r"\b(?:\d{4}[\-\s]?){3}\d{4}\b"), 0),  # XXXX-XXXX-XXXX-XXXX
+    ("CREDIT_CARD",
+     re.compile(r"\b\d{13,19}\b(?=.*(?:visa|mastercard|amex|discover|credit))"), 0),
+
+    # Social Security Number (SSN) - US format
+    ("SSN", re.compile(r"\b\d{3}[\-\s]?\d{2}[\-\s]?\d{4}\b"), 0),
+    
+    # Aadhar number (Indian - 12 digits)
+    ("SSN", re.compile(r"\b\d{4}[\-\s]\d{4}[\-\s]\d{4}\b"), 0),
+
     # Salary — currency-prefixed amounts and "<n> LPA / lakh / crore"
     ("SALARY",
-     re.compile(r"(?i)(?:₹|rs\.?|inr|\$|usd)\s?[\d,]+(?:\.\d+)?\s?"
+     re.compile(r"(?i)(?:₹|rs\.?|inr|\$|usd|gbp|eur)\s?[\d,]+(?:\.\d+)?\s?"
                 r"(?:lpa|lacs?|lakhs?|l|k|cr|crores?)?"
                 r"(?:\s?(?:per\s+annum|p\.?a\.?|/\s?year|/\s?yr))?"), 0),
     ("SALARY",
@@ -70,6 +89,18 @@ _REGEX_PATTERNS: list[tuple[str, re.Pattern, int]] = [
 
     # Project names — "Project Phoenix", "Project Falcon-2"
     ("PROJECT_NAME", re.compile(r"\bProject\s+[A-Z][A-Za-z0-9\-]+\b"), 0),
+
+    # Medical/Health records - medical ID, insurance, etc
+    ("MEDICAL_RECORD",
+     re.compile(r"(?i)\b(?:medical\s*id|patient\s*id|insurance\s*id)\s*[:=]?\s*([A-Z0-9\-]{6,20})\b"), 1),
+    ("MEDICAL_RECORD",
+     re.compile(r"(?i)\b(?:diagnosis|procedure|medication|dosage|icd|ndc)[:=\s]+([A-Z0-9\-]{3,15})\b"), 1),
+
+    # Addresses - postal codes, zip codes with context
+    ("ADDRESS",
+     re.compile(r"(?i)(?:^|[\n])\s*(?:address|apt|suite|street|road|lane|avenue|boulevard|drive|court)\s*[:=]?\s*(.+?)(?:[\n]|$)"), 1),
+    ("ADDRESS",
+     re.compile(r"\b(?:\d+\s+[A-Z][a-z]+\s+(?:Street|St|Road|Rd|Avenue|Ave|Boulevard|Blvd|Lane|Ln|Drive|Dr|Court|Ct|Way))\b"), 0),
 ]
 
 # --- spaCy ----------------------------------------------------------------
@@ -227,4 +258,14 @@ def _resolve_overlaps(spans: list[dict]) -> list[dict]:
 def detect_entities(text: str) -> list[dict]:
     """Run the full hybrid detector over a block of text."""
     spans = _regex_spans(text) + _spacy_spans(text)
+    return _resolve_overlaps(spans)
+
+
+def detect_entities_fast(text: str) -> list[dict]:
+    """Fast entity detection using ONLY regex patterns (no spaCy NLP).
+    
+    Used when security_level is explicitly provided for faster ingestion.
+    Trades recall for speed — still catches critical PII via regex.
+    """
+    spans = _regex_spans(text)  # Only regex, skip spaCy
     return _resolve_overlaps(spans)

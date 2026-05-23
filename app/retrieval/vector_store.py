@@ -69,6 +69,35 @@ class VectorStore:
                 results.append((int(cid), float(score)))
         return results
 
+    def remove_by_document(self, document_id: str) -> None:
+        """Remove all chunks associated with a document from the index.
+        
+        This is called when a document is deleted. We need to remove all
+        chunk vectors for that document from FAISS.
+        """
+        from app.storage.database import get_db
+        db = get_db()
+        
+        # Get all chunk IDs for this document
+        chunks = db._conn.execute(
+            "SELECT chunk_id FROM chunks WHERE document_id=?",
+            (document_id,)
+        ).fetchall()
+        
+        chunk_ids = [int(row[0]) for row in chunks]
+        
+        if not chunk_ids:
+            return
+        
+        with self._lock:
+            try:
+                # Remove each chunk from FAISS index
+                for chunk_id in chunk_ids:
+                    self.index.remove_ids(np.array([chunk_id], dtype="int64"))
+                self._persist()
+            except Exception as e:
+                logger.warning(f"Could not remove chunks from FAISS: {e}")
+
     def reset(self) -> None:
         with self._lock:
             self.index = faiss.IndexIDMap2(faiss.IndexFlatIP(self.dim))

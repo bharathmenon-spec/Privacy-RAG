@@ -43,6 +43,9 @@ rapidfuzz>=3.6.0
 pypdf>=4.0.0
 python-docx>=1.1.0
 
+# Image handling (lightweight, no heavy ML models)
+pillow>=10.0.0
+
 # External LLM (optional at runtime — system degrades gracefully)
 google-genai>=1.0.0
 

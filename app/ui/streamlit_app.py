@@ -450,11 +450,9 @@ def page_query():
 
     query = st.text_input("Your question", key="query_text",
                           placeholder="e.g. What is Priya Sharma's salary?")
-    c1, c2 = st.columns([1, 1])
+    c1, _ = st.columns([1, 1])
     run = c1.button("🔍 Run secure query", type="primary",
                     width='stretch')
-    compare = c2.button("⚖️ Compare across all roles (L0–L3)",
-                        width='stretch')
 
     if run and query.strip():
         payload = {"query": query, "role": user["clearance_level"],
@@ -465,29 +463,6 @@ def page_query():
             _render_query_result(r.json())
         else:
             st.error(r.json().get("detail", r.text))
-
-    if compare and query.strip():
-        _render_role_comparison(query)
-
-
-def _render_role_comparison(query: str):
-    st.subheader("⚖️ Same query, same answer — different clearance levels")
-    st.caption("Four unauthenticated queries against the Public namespace, "
-               "de-tokenized per clearance. This isolates the per-token "
-               "RBAC layer.")
-    cols = st.columns(4)
-    for col, rl in zip(cols, ["L0", "L1", "L2", "L3"]):
-        with col:
-            st.markdown(f"**{rl}**")
-            # Unauthenticated => backend uses the `role` field directly.
-            r = api_post("/query", {"query": query, "role": rl}, auth=False)
-            if r.ok:
-                data = r.json()
-                st.info(data["final_answer"])
-                st.caption(f"revealed {len(data['revealed_fields'])} · "
-                           f"redacted {len(data['redacted_fields'])}")
-            else:
-                st.error("failed")
 
 
 def _render_query_result(data: dict):

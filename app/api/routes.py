@@ -30,7 +30,7 @@ from app.storage.database import get_db
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-_SUPPORTED_EXT = (".txt", ".pdf", ".docx")
+_SUPPORTED_EXT = (".txt", ".pdf", ".docx", ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".tiff")
 
 
 # --- health / stats -------------------------------------------------------
@@ -189,6 +189,12 @@ async def ingest(request: Request,
                  department: Optional[str] = Form(None),
                  security_level: Optional[str] = Form(None),
                  tags: Optional[str] = Form(None)) -> dict:
+    """
+    Ingest a document (TXT, PDF, DOCX) or image (JPG, PNG, etc.).
+    
+    For images: First upload may take longer (OCR model initialization).
+    Subsequent uploads are faster.
+    """
     filename = file.filename or "upload.txt"
     if not filename.lower().endswith(_SUPPORTED_EXT):
         raise HTTPException(
@@ -225,6 +231,7 @@ async def ingest(request: Request,
             security_level=level,
             tags=tag_list,
             owner_user_id=user["id"] if user else None,
+            skip_analysis=bool(level),  # Skip analysis if level is explicit
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
@@ -308,6 +315,95 @@ def document(document_id: str, request: Request) -> dict:
             raise HTTPException(status_code=403,
                                 detail="Access denied to this document.")
     return doc
+
+
+@router.delete("/documents/{document_id}")
+def delete_document(document_id: str, user: dict = Depends(auth.require_current_user)) -> dict:
+    """Delete a document (L3 only). Removes document, chunks, and audit trails."""
+    # Only L3 users can delete documents
+    if user["clearance_level"] != "L3":
+        raise HTTPException(status_code=403,
+                            detail="Only L3 users can delete documents.")
+    
+    db = get_db()
+    vector_store = get_vector_store()
+    
+    # Get document
+    doc = db.get_document(document_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    
+    # Check folder access if document has folder
+    if doc.get("folder_id") is not None:
+        folder = db.get_folder(doc["folder_id"])
+        if folder and not can_access_folder(
+                user["clearance_level"], user.get("department"),
+                folder["minimum_clearance"], folder["allowed_departments"]):
+            raise HTTPException(status_code=403,
+                                detail="Access denied to this document.")
+    
+    # Delete document and associated data
+    filename = doc.get("filename", document_id)
+    db.delete_document(document_id)
+    vector_store.remove_by_document(document_id)
+    
+    logger.info(f"User {user['username']} (L3) deleted document {document_id} ({filename})")
+    
+    return {
+        "status": "deleted",
+        "message": f"Document '{filename}' and all associated chunks removed.",
+        "document_id": document_id
+    }
+
+
+@router.patch("/documents/{document_id}")
+def update_document(document_id: str, 
+                    department: Optional[str] = None,
+                    tags: Optional[list[str]] = None,
+                    security_level: Optional[str] = None,
+                    user: dict = Depends(auth.require_current_user)) -> dict:
+    """Update document metadata (L3 only)."""
+    # Only L3 users can update documents
+    if user["clearance_level"] != "L3":
+        raise HTTPException(status_code=403,
+                            detail="Only L3 users can update documents.")
+    
+    db = get_db()
+    
+    # Get document
+    doc = db.get_document(document_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    
+    # Check folder access if document has folder
+    if doc.get("folder_id") is not None:
+        folder = db.get_folder(doc["folder_id"])
+        if folder and not can_access_folder(
+                user["clearance_level"], user.get("department"),
+                folder["minimum_clearance"], folder["allowed_departments"]):
+            raise HTTPException(status_code=403,
+                                detail="Access denied to this document.")
+    
+    # Update fields
+    update_data = {}
+    if department is not None:
+        update_data["department"] = department.strip()
+    if security_level is not None and security_level in LEVEL_RANK:
+        update_data["security_level"] = security_level
+    if tags is not None:
+        update_data["tags"] = [t.strip() for t in tags if t.strip()]
+    
+    db.update_document(document_id, **update_data)
+    
+    logger.info(f"User {user['username']} (L3) updated document {document_id}: {update_data}")
+    
+    return {
+        "status": "updated",
+        "message": "Document metadata updated.",
+        "document_id": document_id,
+        "updated_fields": update_data,
+        "document": db.get_document(document_id)
+    }
 
 
 # --- token vault ----------------------------------------------------------

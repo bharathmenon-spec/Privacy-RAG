@@ -159,18 +159,20 @@ cp .env.example .env
 
 ## Running it
 
-Two processes — open two terminals from the project root:
+Two or three processes — open terminals from the project root:
 
 ```bash
 # Terminal 1 — backend API  (http://localhost:8000, docs at /docs)
 bash scripts/run_api.sh
 
-# Terminal 2 — Streamlit UI (http://localhost:8501)
+# Terminal 2 — React frontend (http://localhost:3000) — RECOMMENDED
+cd frontend && npm install && npm run dev
+
+# OR Terminal 2 — Streamlit UI (http://localhost:8501) — legacy
 bash scripts/run_ui.sh
 ```
 
-Then in the UI sidebar click **⚡ Load sample documents** and you are ready
-to demo.
+Then in the UI click **Load sample documents** and you are ready to demo.
 
 Run the test suite (deterministic, no model downloads needed):
 

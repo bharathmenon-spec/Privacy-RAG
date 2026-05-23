@@ -27,11 +27,27 @@ def get_model():
 
 
 def embed(texts: list[str]) -> np.ndarray:
-    """Embed a batch of texts -> float32 array of normalized vectors."""
+    """Embed a batch of texts -> float32 array of normalized vectors.
+    
+    Uses optimized batch processing with larger batch sizes for faster throughput.
+    For very small texts, uses batch_size of 1 to reduce latency overhead.
+    """
     if not texts:
         return np.zeros((0, config.EMBEDDING_DIM), dtype="float32")
-    vectors = get_model().encode(
+    
+    model = get_model()
+    
+    # Adaptive batch size: smaller batches for fewer texts to reduce latency
+    if len(texts) <= 5:
+        batch_size = 1
+    elif len(texts) <= 16:
+        batch_size = 4
+    else:
+        batch_size = 32
+    
+    vectors = model.encode(
         texts,
+        batch_size=batch_size,
         normalize_embeddings=True,   # => inner product == cosine similarity
         convert_to_numpy=True,
         show_progress_bar=False,

@@ -33,3 +33,17 @@ Phone: 9700055512
 Annual Salary: Rs 28,00,000 per annum
 Bank Account Number: 730099145588
 Sneha Iyer is assigned to Project Falcon and works within the Analytics department at Acme Corp.
+
+Employee 4
+Name: Rahul Sharma
+Designation: Senior Software Engineer
+Department: Engineering
+Employee ID: EMP10234
+Email: rahul.sharma@companycorp.com
+Phone: +91-9876543210
+Annual Salary: Rs 10,00,000 per annum
+Manager: Priya Menon
+Date of Joining: 14-March-2021
+Employment Type: Full-Time
+Office Location: Bangalore
+Rahul Sharma is a Senior Software Engineer in the Engineering department and reports to Priya Menon.

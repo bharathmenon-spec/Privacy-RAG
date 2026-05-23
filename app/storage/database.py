@@ -263,6 +263,41 @@ class Database:
         ).fetchone()
         return self._document_row(row) if row else None
 
+    def delete_document(self, document_id: str) -> None:
+        """Delete document and all associated chunks."""
+        with self._lock:
+            # Delete chunks first (foreign key)
+            self._conn.execute("DELETE FROM chunks WHERE document_id=?", 
+                             (document_id,))
+            # Delete document
+            self._conn.execute("DELETE FROM documents WHERE document_id=?", 
+                             (document_id,))
+            self._conn.commit()
+
+    def update_document(self, document_id: str, **kwargs) -> None:
+        """Update document fields (department, security_level, tags)."""
+        allowed_fields = {"department", "security_level", "tags"}
+        update_fields = {k: v for k, v in kwargs.items() if k in allowed_fields}
+        
+        if not update_fields:
+            return
+        
+        with self._lock:
+            # Build SET clause dynamically
+            set_clause = ", ".join([f"{k}=?" for k in update_fields.keys()])
+            values = list(update_fields.values()) + [document_id]
+            
+            # Handle JSON serialization for tags
+            if "tags" in update_fields:
+                values[list(update_fields.keys()).index("tags")] = \
+                    json.dumps(update_fields["tags"])
+            
+            self._conn.execute(
+                f"UPDATE documents SET {set_clause} WHERE document_id=?",
+                values
+            )
+            self._conn.commit()
+
     @staticmethod
     def _document_row(row) -> dict:
         d = dict(row)

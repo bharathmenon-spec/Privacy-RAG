@@ -51,7 +51,6 @@ SECTION B - IT SYSTEMS CREDENTIAL REGISTER (RESTRICTED)
 
 System: Payments Gateway Service
 Service owner: Marcus Bell
-Production API Key: sk-9f2c7b41a8d3e6045a1b2c3d4e
 AWS access key: AKIA1234567890ABCDEF
 Service account password: Str0ng#Vault!2026
 

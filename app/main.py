@@ -28,6 +28,17 @@ logger = logging.getLogger("secure-rag-gateway")
 async def lifespan(app: "FastAPI"):
     db = get_db()       # initialize/migrate the SQLite schema + seed folders
     seed_users()        # seed example accounts on first run (idempotent)
+    
+    # Warm up embedding model on startup (avoid cold start on first request)
+    logger.info("Warming up embedding model...")
+    from app.retrieval.embeddings import get_model
+    model = get_model()
+    _ = model.encode(["warm up"], show_progress_bar=False, convert_to_numpy=True)
+    logger.info("✓ Embedding model ready")
+    
+    # Note: OCR model is loaded on-demand (first image upload)
+    # This avoids long startup times if OCR isn't used
+    
     stats = db.stats()
     logger.info("=" * 64)
     logger.info("Privacy-First Secure RAG Gateway — API ready")

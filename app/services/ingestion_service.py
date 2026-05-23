@@ -19,6 +19,9 @@ the `tokens` vault. FAISS and the `chunks` table only see tokens.
 Hierarchical knowledge base (added): every document belongs to a folder.
 Documents inherit their folder's department by default and, when no folder
 is given, land in `Public` so the original pipeline keeps working.
+
+Intelligent analysis (NEW): automatically detects document type, sensitive
+data categories, and suggests appropriate security levels for any document.
 """
 from __future__ import annotations
 
@@ -28,13 +31,14 @@ from app.retrieval.chunking import chunk_text
 from app.retrieval.embeddings import embed
 from app.retrieval.vector_store import get_vector_store
 from app.security.detokenization import find_tokens
-from app.security.entity_detection import detect_entities
+from app.security.entity_detection import detect_entities, detect_entities_fast
 from app.security.rbac import LEVEL_RANK
 from app.security.tokenization import get_or_create_token
 from app.storage.database import get_db
 from app.utils.ids import new_document_id
 from app.utils.normalize import normalize_document_text
 from app.utils.text_extract import extract_text
+from app.utils.document_analysis import generate_document_metadata
 
 
 def _max_level(levels: list[str]) -> str:
@@ -80,11 +84,16 @@ def ingest_document(filename: str, content: bytes,
                     department: Optional[str] = None,
                     security_level: Optional[str] = None,
                     tags: Optional[list[str]] = None,
-                    owner_user_id: Optional[int] = None) -> dict:
+                    owner_user_id: Optional[int] = None,
+                    skip_analysis: bool = False) -> dict:
     """Ingest one uploaded document and return a full ingestion report.
 
     All metadata arguments are optional — calling `ingest_document(filename,
     content)` behaves exactly as before, placing the document in `Public`.
+    
+    Parameters:
+    - skip_analysis: If True, skips intelligent document analysis for faster ingestion.
+      Set to True when security_level is explicitly provided.
     """
     db = get_db()
     vector_store = get_vector_store()
@@ -101,8 +110,31 @@ def ingest_document(filename: str, content: bytes,
     if not text.strip():
         raise ValueError("No extractable text found in the document.")
 
+    # INTELLIGENT ANALYSIS: Auto-detect document type and sensitivity -------
+    # Skip analysis if security_level is explicit or skip_analysis=True
+    if not security_level and not skip_analysis:
+        doc_metadata = generate_document_metadata(text, filename)
+        security_level = doc_metadata["suggested_security_level"]
+        tags = tags or []
+        tags.append(f"Type:{doc_metadata['document_type']}")
+        tags.extend([f"Contains:{cat}" for cat in doc_metadata["data_categories"][:3]])
+        tags = list(set(tags))  # deduplicate
+    else:
+        # Use minimal metadata when analysis is skipped
+        doc_metadata = {
+            "document_type": "Unknown",
+            "type_confidence": 0.0,
+            "data_categories": [],
+            "suggested_security_level": security_level or "L1",
+            "sensitive_entities": {},
+        }
+
     # 3. detect sensitive entities -------------------------------------------
-    spans = detect_entities(text)
+    # Use fast regex-only detection when security level is explicit
+    if skip_analysis:
+        spans = detect_entities_fast(text)
+    else:
+        spans = detect_entities(text)
 
     # 4-5. tokenize + record mapping -----------------------------------------
     document_id = new_document_id()
@@ -114,7 +146,8 @@ def ingest_document(filename: str, content: bytes,
             db, span["type"], span["text"],
             context_meta={"first_seen_in": filename,
                           "folder": folder["path"],
-                          "department": department},
+                          "department": department,
+                          "document_type": doc_metadata["document_type"]},
         )
         replacements.append((span["start"], span["end"], record["token"]))
         agg = by_token.setdefault(record["token"], {
@@ -134,15 +167,14 @@ def ingest_document(filename: str, content: bytes,
     for start, end, token in sorted(replacements, key=lambda r: -r[0]):
         sanitized = sanitized[:start] + token + sanitized[end:]
 
-    # Document level = max of (token sensitivity, explicit level, folder min).
+    # Document level = max of (token sensitivity, intelligent analysis, explicit level, folder min).
     candidate_levels = [e["security_level"] for e in by_token.values()]
-    if security_level:
-        candidate_levels.append(security_level)
+    candidate_levels.append(security_level)  # from intelligent analysis
     if folder["minimum_clearance"] in LEVEL_RANK:
         candidate_levels.append(folder["minimum_clearance"])
     document_level = _max_level(candidate_levels)
 
-    # 7. chunk the sanitized text --------------------------------------------
+    # 7. chunk the sanitized text - use normal chunking for all documents ----
     chunk_texts = chunk_text(sanitized)
 
     # 8. persist chunks + embed + index --------------------------------------
@@ -182,6 +214,10 @@ def ingest_document(filename: str, content: bytes,
         "entity_count": len(spans),
         "unique_entities": len(by_token),
         "chunk_count": len(chunk_records),
+        "document_type": doc_metadata["document_type"],
+        "document_type_confidence": doc_metadata["type_confidence"],
+        "sensitive_entities": doc_metadata["sensitive_entities"],
+        "data_categories": doc_metadata["data_categories"],
         "entities": sorted(by_token.values(),
                            key=lambda e: (e["entity_type"], e["raw_value"])),
         "chunks": chunk_records,
