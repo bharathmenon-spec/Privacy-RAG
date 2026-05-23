@@ -69,6 +69,22 @@ class VectorStore:
                 results.append((int(cid), float(score)))
         return results
 
+    def remove_ids(self, ids: list[int]) -> int:
+        """Remove vectors by their chunk_id. Returns the count removed.
+
+        `IndexIDMap2` supports `remove_ids` via an `IDSelectorBatch`, which
+        is what we use here so a document delete can scrub FAISS in place.
+        """
+        if not ids:
+            return 0
+        with self._lock:
+            selector = faiss.IDSelectorBatch(
+                np.asarray(ids, dtype="int64")
+            )
+            removed = int(self.index.remove_ids(selector))
+            self._persist()
+        return removed
+
     def reset(self) -> None:
         with self._lock:
             self.index = faiss.IndexIDMap2(faiss.IndexFlatIP(self.dim))

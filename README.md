@@ -130,6 +130,12 @@ bash scripts/setup.sh
 #    pip install -r requirements.txt
 #    python -m spacy download en_core_web_sm
 
+# 1b. (only if you want image-document OCR) install the Tesseract binary
+#     macOS:    brew install tesseract
+#     Debian:   sudo apt install tesseract-ocr
+#     Without it, .txt/.pdf/.docx still work — image uploads return a
+#     clear error pointing here.
+
 # 2. (optional) enable Gemini — the system works fully WITHOUT this
 cp .env.example .env
 #    then edit .env and set GEMINI_API_KEY=...
@@ -193,7 +199,7 @@ Full version: [`docs/DEMO_WALKTHROUGH.md`](docs/DEMO_WALKTHROUGH.md).
 
 | # | Feature | Where |
 |---|---------|-------|
-| 1 | Document ingestion (TXT/PDF/DOCX) | `services/ingestion_service.py`, `utils/text_extract.py` |
+| 1 | Document ingestion (TXT/PDF/DOCX + image OCR) | `services/ingestion_service.py`, `utils/text_extract.py` |
 | 2 | Hybrid entity detection | `security/entity_detection.py` |
 | 3 | Deterministic HMAC tokenization | `security/tokenization.py` |
 | 4 | Security levels / RBAC | `security/rbac.py` |
@@ -214,10 +220,25 @@ Full version: [`docs/DEMO_WALKTHROUGH.md`](docs/DEMO_WALKTHROUGH.md).
 | Method | Path | Purpose |
 |--------|------|---------|
 | GET  | `/health` | service + stats |
+<<<<<<< Updated upstream
 | POST | `/ingest` | ingest one uploaded document |
 | POST | `/ingest-samples` | ingest all bundled sample docs |
 | POST | `/query` | run the secure query pipeline (`{query, role}`) |
 | GET  | `/documents` | list ingested documents (original + tokenized) |
+=======
+| POST | `/auth/login` | log in, returns a JWT (`{username, password}`) |
+| GET  | `/auth/me` | current user (requires Bearer token) |
+| POST | `/auth/register` | create a user — **L3 only** |
+| GET  | `/folders` | folder tree, each node flagged accessible |
+| POST | `/folders` | create a folder (requires auth) |
+| DELETE | `/folders/{id}` | delete an empty folder — **L3 only** |
+| DELETE | `/documents/{id}` | delete a document (cascades chunks + FAISS + orphan tokens) — **L3 only** |
+| GET  | `/folders/{id}/documents` | documents in a folder (RBAC checked) |
+| POST | `/ingest` | ingest a document (optional `folder_id`, `department`, `security_level`, `tags` form fields) |
+| POST | `/ingest-samples` | ingest all bundled sample docs into `Public` |
+| POST | `/query` | run the secure query pipeline (`{query, role?, folder_id?}`) |
+| GET  | `/documents` | list documents (RBAC-filtered when authenticated) |
+>>>>>>> Stashed changes
 | GET  | `/tokens?role=L1` | token vault, RBAC-masked for the role |
 | GET  | `/rbac/policy` | the static RBAC policy matrix |
 | GET  | `/audit` | audit log |

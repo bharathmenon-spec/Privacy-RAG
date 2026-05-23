@@ -38,6 +38,10 @@ rapidfuzz>=3.6.0
 # Document extraction
 pypdf>=4.0.0
 python-docx>=1.1.0
+# OCR for image documents (requires the `tesseract` binary, e.g.
+# `brew install tesseract` on macOS or `apt install tesseract-ocr` on Debian)
+pytesseract>=0.3.10
+Pillow>=10.0.0
 
 # External LLM (optional at runtime — system degrades gracefully)
 google-genai>=1.0.0

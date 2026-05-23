@@ -108,15 +108,179 @@ if st.sidebar.button("🗑️ Reset system", use_container_width=True):
 
 
 # =========================================================================
+<<<<<<< Updated upstream
 # PAGE 1 — UPLOAD & INGEST
+=======
+# PAGE — KNOWLEDGE BASE (folder browser + management)
+# =========================================================================
+def page_knowledge_base():
+    st.title("🗂️ Knowledge Base")
+    user = st.session_state["user"]
+    folders = get_folders()
+
+    st.markdown("The knowledge base is a **folder hierarchy**. Each folder "
+                "stores RBAC metadata; documents inherit it. Locked folders "
+                "(🔒) are outside your clearance or department.")
+
+    df = pd.DataFrame([{
+        "Path": f["path"],
+        "Min clearance": f["minimum_clearance"],
+        "Departments": ", ".join(f["allowed_departments"]) or "ALL",
+        "Documents": f.get("document_count", 0),
+        "Access": "✅" if f["accessible"] else "🔒",
+    } for f in folders])
+    st.dataframe(df, width='stretch', hide_index=True)
+
+    # --- browse a folder -------------------------------------------------
+    st.subheader("Browse a folder")
+    accessible = [f for f in folders if f["accessible"]]
+    if accessible:
+        pick = st.selectbox("Folder", accessible,
+                            format_func=lambda f: f["path"])
+        try:
+            r = api_get(f"/folders/{pick['id']}/documents")
+            if r.ok:
+                docs = r.json()["documents"]
+                if docs:
+                    st.dataframe(pd.DataFrame([{
+                        "Filename": d["filename"],
+                        "Level": d["security_level"],
+                        "Department": d.get("department") or "—",
+                        "Tags": ", ".join(d.get("tags", [])),
+                        "Document ID": d["document_id"],
+                    } for d in docs]), width='stretch',
+                        hide_index=True)
+                else:
+                    st.info("No documents in this folder yet.")
+            else:
+                st.error(r.json().get("detail", r.text))
+        except Exception as exc:
+            st.error(str(exc))
+
+    # --- create a folder -------------------------------------------------
+    st.divider()
+    st.subheader("➕ Create a folder")
+    with st.form("create_folder"):
+        name = st.text_input("Folder name")
+        parent_opts = [("(top-level)", None)] + [
+            (f["path"], f["id"]) for f in accessible]
+        parent_label = st.selectbox("Parent folder",
+                                    [p[0] for p in parent_opts])
+        parent_id = dict(parent_opts)[parent_label]
+        min_clear = st.selectbox("Minimum clearance",
+                                 ["L0", "L1", "L2", "L3"], index=1)
+        depts = st.text_input("Allowed departments (comma-separated; "
+                              "blank = all)")
+        submitted = st.form_submit_button("Create folder", type="primary")
+    if submitted:
+        if not name.strip():
+            st.warning("Folder name is required.")
+        else:
+            payload = {"name": name.strip(), "parent_id": parent_id,
+                       "minimum_clearance": min_clear}
+            dept_list = [d.strip() for d in depts.split(",") if d.strip()]
+            if dept_list:
+                payload["allowed_departments"] = dept_list
+            r = api_post("/folders", payload)
+            if r.ok:
+                st.success(f"Created folder {r.json()['path']}.")
+                st.rerun()
+            else:
+                st.error(r.json().get("detail", r.text))
+
+    # --- delete a folder (L3 only) ---------------------------------------
+    if user["clearance_level"] == "L3":
+        st.divider()
+        st.subheader("🗑️ Delete a folder (L3 only)")
+        st.caption("Refused if the folder still has subfolders or documents.")
+        delable = st.selectbox("Folder to delete", folders,
+                               format_func=lambda f: f["path"],
+                               key="del_folder")
+        if st.button("Delete folder"):
+            r = requests.delete(f"{API}/folders/{delable['id']}",
+                                headers=_headers(), timeout=TIMEOUT)
+            if r.ok:
+                st.success("Folder deleted.")
+                st.rerun()
+            else:
+                st.error(r.json().get("detail", r.text))
+
+    # --- delete a document (L3 only) -------------------------------------
+    if user["clearance_level"] == "L3":
+        st.divider()
+        st.subheader("🗑️ Delete a document (L3 only)")
+        st.caption("Cascades through chunks + FAISS vectors and purges "
+                   "any vault tokens that become orphaned.")
+        try:
+            all_docs = api_get("/documents").json()["documents"]
+        except Exception:
+            all_docs = []
+        if not all_docs:
+            st.info("No documents to delete.")
+        else:
+            doc_pick = st.selectbox(
+                "Document to delete", all_docs,
+                format_func=lambda d: (
+                    f"{d['filename']} · {d['security_level']} · "
+                    f"{d.get('department') or 'public'} · {d['document_id']}"
+                ),
+                key="del_doc")
+            confirm = st.checkbox(
+                f"Yes, permanently delete `{doc_pick['filename']}`",
+                key="del_doc_confirm")
+            if st.button("Delete document", type="primary",
+                         disabled=not confirm):
+                r = requests.delete(
+                    f"{API}/documents/{doc_pick['document_id']}",
+                    headers=_headers(), timeout=TIMEOUT)
+                if r.ok:
+                    data = r.json()
+                    st.success(
+                        f"Deleted {doc_pick['filename']} — "
+                        f"{data['chunks_deleted']} chunks, "
+                        f"{data['faiss_vectors_removed']} FAISS vectors, "
+                        f"{data['tokens_deleted']} orphan tokens purged.")
+                    st.rerun()
+                else:
+                    st.error(r.json().get("detail", r.text))
+
+
+# =========================================================================
+# PAGE — UPLOAD & INGEST
+>>>>>>> Stashed changes
 # =========================================================================
 def page_upload():
     st.title("📥 Document Ingestion")
     st.markdown(
         "Sensitive entities are detected and **tokenized before embedding**. "
+<<<<<<< Updated upstream
         "Compare the **original** and **tokenized** views below — the "
         "tokenized version is what reaches FAISS and the LLM."
     )
+=======
+        "Pick a destination **folder** — the document inherits the folder's "
+        "department and RBAC by default.")
+
+    folders = get_folders()
+    accessible = [f for f in folders if f["accessible"]]
+    if not accessible:
+        st.warning("You have no folders you can ingest into.")
+        return
+
+    upload = st.file_uploader(
+        "Upload a document",
+        type=["txt", "pdf", "docx",
+              "png", "jpg", "jpeg", "tiff", "tif", "bmp", "webp"],
+        help="Images are OCR'd locally with Tesseract before tokenization.",
+    )
+    folder = st.selectbox("Destination folder", accessible,
+                          format_func=lambda f: f["path"])
+    c1, c2 = st.columns(2)
+    department = c1.text_input("Department (blank = inherit from folder)")
+    sec_level = c2.selectbox("Security level (blank = infer from folder)",
+                             ["(infer)", "L0", "L1", "L2", "L3"])
+    tags = st.text_input("Tags (comma-separated, optional)")
+>>>>>>> Stashed changes
 
     upload = st.file_uploader("Upload a document",
                               type=["txt", "pdf", "docx"])
