@@ -43,7 +43,7 @@ SAMPLE_QUERIES = [
 # Example accounts seeded by the backend — shown on the login screen.
 DEMO_ACCOUNTS = [
     ("guest", "guest123", "Guest · L0 · General"),
-    ("shreshth", "eng123",   "Employee · L1 · Engineering"),
+    ("shreshth maurya", "eng123",   "Employee · L1 · Engineering"),
     ("priya", "mgr123",   "Manager · L2 · Engineering"),
     ("neha",  "hr123",    "Manager · L2 · HR"),
     ("ravi",  "fin123",   "Manager · L2 · Finance"),
@@ -324,6 +324,45 @@ def page_knowledge_base():
             else:
                 st.error(r.json().get("detail", r.text))
 
+    # --- delete a document (L3 only) -------------------------------------
+    if user["clearance_level"] == "L3":
+        st.divider()
+        st.subheader("🗑️ Delete a document (L3 only)")
+        st.caption("Cascades through chunks + FAISS vectors and purges "
+                   "any vault tokens that become orphaned.")
+        try:
+            all_docs = api_get("/documents").json()["documents"]
+        except Exception:
+            all_docs = []
+        if not all_docs:
+            st.info("No documents to delete.")
+        else:
+            doc_pick = st.selectbox(
+                "Document to delete", all_docs,
+                format_func=lambda d: (
+                    f"{d['filename']} · {d['security_level']} · "
+                    f"{d.get('department') or 'public'} · {d['document_id']}"
+                ),
+                key="del_doc")
+            confirm = st.checkbox(
+                f"Yes, permanently delete `{doc_pick['filename']}`",
+                key="del_doc_confirm")
+            if st.button("Delete document", type="primary",
+                         disabled=not confirm):
+                r = requests.delete(
+                    f"{API}/documents/{doc_pick['document_id']}",
+                    headers=_headers(), timeout=TIMEOUT)
+                if r.ok:
+                    data = r.json()
+                    st.success(
+                        f"Deleted {doc_pick['filename']} — "
+                        f"{data['chunks_deleted']} chunks, "
+                        f"{data['faiss_vectors_removed']} FAISS vectors, "
+                        f"{data['tokens_deleted']} orphan tokens purged.")
+                    st.rerun()
+                else:
+                    st.error(r.json().get("detail", r.text))
+
 
 # =========================================================================
 # PAGE — UPLOAD & INGEST
@@ -341,7 +380,12 @@ def page_upload():
         st.warning("You have no folders you can ingest into.")
         return
 
-    upload = st.file_uploader("Upload a document", type=["txt", "pdf", "docx"])
+    upload = st.file_uploader(
+        "Upload a document",
+        type=["txt", "pdf", "docx",
+              "png", "jpg", "jpeg", "tiff", "tif", "bmp", "webp"],
+        help="Images are OCR'd locally with Tesseract before tokenization.",
+    )
     folder = st.selectbox("Destination folder", accessible,
                           format_func=lambda f: f["path"])
     c1, c2 = st.columns(2)
@@ -349,7 +393,6 @@ def page_upload():
     sec_level = c2.selectbox("Security level (blank = infer from folder)",
                              ["(infer)", "L0", "L1", "L2", "L3"])
     tags = st.text_input("Tags (comma-separated, optional)")
-
     if upload is not None and st.button("🔒 Ingest securely", type="primary"):
         data = {"folder_id": str(folder["id"])}
         if department.strip():

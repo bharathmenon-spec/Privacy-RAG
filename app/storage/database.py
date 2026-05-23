@@ -329,6 +329,69 @@ class Database:
             )
             self._conn.commit()
             return int(cur.lastrowid)
+    def get_chunk_ids_for_document(self, document_id: str) -> list[int]:
+        rows = self._conn.execute(
+            "SELECT chunk_id FROM chunks WHERE document_id=?", (document_id,)
+        ).fetchall()
+        return [int(r["chunk_id"]) for r in rows]
+
+    def delete_document(self, document_id: str) -> dict:
+        """Delete a document and cascade through chunks + orphaned tokens.
+
+        Returns a small report so the API layer can surface what happened:
+        `{chunks_deleted, tokens_deleted, chunk_ids}`. The caller is
+        responsible for purging the FAISS vectors for the returned chunk
+        ids (the DB layer does not own the vector store).
+        """
+        doc = self.get_document(document_id)
+        if not doc:
+            raise ValueError("Document not found.")
+        chunk_ids = self.get_chunk_ids_for_document(document_id)
+        with self._lock:
+            self._conn.execute(
+                "DELETE FROM chunks WHERE document_id=?", (document_id,)
+            )
+            self._conn.execute(
+                "DELETE FROM documents WHERE document_id=?", (document_id,)
+            )
+            self._conn.commit()
+        tokens_deleted = self._purge_orphan_tokens()
+        return {
+            "document_id": document_id,
+            "chunk_ids": chunk_ids,
+            "chunks_deleted": len(chunk_ids),
+            "tokens_deleted": tokens_deleted,
+        }
+
+    def _purge_orphan_tokens(self) -> int:
+        """Remove vault tokens that no longer appear in any sanitized text.
+
+        Cheap O(docs * tokens) scan — fine at the demo scale. Keeps the
+        vault honest: when the last document referencing a sensitive value
+        is deleted, the raw value is gone too.
+        """
+        tokens = [r["token"] for r in self._conn.execute(
+            "SELECT token FROM tokens").fetchall()]
+        if not tokens:
+            return 0
+        # Collect every sanitized text + every chunk text into one corpus —
+        # a token is referenced if it appears in either.
+        rows = self._conn.execute(
+            "SELECT sanitized_text FROM documents"
+        ).fetchall()
+        corpus = "\n".join(r["sanitized_text"] or "" for r in rows)
+        rows = self._conn.execute("SELECT text FROM chunks").fetchall()
+        corpus += "\n" + "\n".join(r["text"] or "" for r in rows)
+        orphans = [t for t in tokens if t not in corpus]
+        if not orphans:
+            return 0
+        with self._lock:
+            self._conn.executemany(
+                "DELETE FROM tokens WHERE token=?",
+                [(t,) for t in orphans],
+            )
+            self._conn.commit()
+        return len(orphans)
 
     def get_chunks_by_ids(self, chunk_ids: list[int]) -> dict[int, dict]:
         if not chunk_ids:

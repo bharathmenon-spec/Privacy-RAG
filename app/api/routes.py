@@ -30,7 +30,7 @@ from app.storage.database import get_db
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-_SUPPORTED_EXT = (".txt", ".pdf", ".docx")
+_SUPPORTED_EXT = (".txt", ".pdf", ".docx", ".png", ".jpg", ".jpeg", ".tiff", ".tif", ".bmp", ".webp")
 
 
 # --- health / stats -------------------------------------------------------
@@ -308,6 +308,29 @@ def document(document_id: str, request: Request) -> dict:
             raise HTTPException(status_code=403,
                                 detail="Access denied to this document.")
     return doc
+
+@router.delete("/documents/{document_id}")
+def delete_document(document_id: str,
+                    user: dict = Depends(auth.require_current_user)) -> dict:
+    """Delete a document and cascade through chunks, FAISS vectors and any
+    tokens that are no longer referenced anywhere. **L3 Super Admin only.**
+    """
+    if user["clearance_level"] != "L3":
+        raise HTTPException(
+            status_code=403,
+            detail="Only an L3 Super Admin may delete documents.")
+    db = get_db()
+    try:
+        report = db.delete_document(document_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    vectors_removed = get_vector_store().remove_ids(report["chunk_ids"])
+    llm_client.clear_cache()  # cached answers may reference the deleted doc
+    return {"status": "deleted",
+            "document_id": document_id,
+            "chunks_deleted": report["chunks_deleted"],
+            "tokens_deleted": report["tokens_deleted"],
+            "faiss_vectors_removed": vectors_removed}
 
 
 # --- token vault ----------------------------------------------------------
